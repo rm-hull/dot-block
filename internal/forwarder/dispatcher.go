@@ -58,6 +58,7 @@ type DNSDispatcher struct {
 	ttlFloor    time.Duration
 	cache       *DNSCache
 	blockLists  []blocklist.Blocklist
+	allowList   []string
 	metrics     *metrics.DnsMetrics
 	logger      *slog.Logger
 	noiseFilter *noisefilter.NoiseFilter
@@ -73,6 +74,7 @@ func NewDNSDispatcher(
 	dnsMetrics *metrics.DnsMetrics,
 	dnsClient *RoundRobinClient,
 	blockLists []blocklist.Blocklist,
+	allowList []string,
 	noiseFilter *noisefilter.NoiseFilter,
 	broadcaster *sse.Broadcaster,
 	ttlFloor time.Duration,
@@ -91,6 +93,7 @@ func NewDNSDispatcher(
 		ttlFloor:    ttlFloor,
 		cache:       cache,
 		blockLists:  blockLists,
+		allowList:   allowList,
 		metrics:     dnsMetrics,
 		logger:      logger,
 		noiseFilter: noiseFilter,
@@ -324,16 +327,18 @@ func (d *DNSDispatcher) processQuestion(requestCtx *RequestContext, q *dns.Quest
 		"name", q.Name,
 		"type", queryType)
 
-	isBlocked, cause, err := d.isBlocked(q.Name)
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		d.reportError(requestCtx, "blocklist", err, q.Name, "qtype", queryType)
-		return QuestionResolution{rcode: dns.RcodeServerFailure}, err
-	}
+	if !d.isAllowed(q.Name) {
+		isBlocked, cause, err := d.isBlocked(q.Name)
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+			d.reportError(requestCtx, "blocklist", err, q.Name, "qtype", queryType)
+			return QuestionResolution{rcode: dns.RcodeServerFailure}, err
+		}
 
-	if isBlocked {
-		return d.constructBlockedResponse(requestCtx, q, queryType, cause), nil
+		if isBlocked {
+			return d.constructBlockedResponse(requestCtx, q, queryType, cause), nil
+		}
 	}
 
 	if isReservedLocalhost(q.Name) {
@@ -789,6 +794,17 @@ func isReservedTLD(name string) bool {
 
 func isReservedLocalhost(name string) bool {
 	return strings.ToLower(name) == "localhost."
+}
+
+func (d *DNSDispatcher) isAllowed(fqdn string) bool {
+	domain := strings.TrimSuffix(strings.ToLower(fqdn), ".")
+	for _, allowedDomain := range d.allowList {
+		excludedDomain := strings.TrimSuffix(strings.ToLower(allowedDomain), ".")
+		if domain == excludedDomain || strings.HasSuffix(domain, "."+excludedDomain) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *DNSDispatcher) isBlocked(fqdn string) (bool, blocklist.Blocklist, error) {

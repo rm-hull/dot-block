@@ -82,6 +82,7 @@ func setupDispatcherBench(b *testing.B, upstream string, enableECS bool) *DNSDis
 	dispatcher, err := NewDNSDispatcher(
 		cache, dnsMetrics, dnsClient,
 		[]blocklist.Blocklist{blockList},
+		nil,
 		noisefilter.NewNoiseFilter(),
 		sse.NewBroadcaster(logger, dnsMetrics.DroppedSSEEvents),
 		1*time.Minute, logger, enableECS, rateLimiter,

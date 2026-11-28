@@ -136,6 +136,13 @@
     "Config": {
       "additionalProperties": true,
       "properties": {
+        "allow_list": {
+          "description": "Domains to exclude from blocking, including all their subdomains.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "blocklist": {
           "additionalProperties": true,
           "properties": {
@@ -1035,6 +1042,13 @@
     }
   },
   "properties": {
+    "allow_list": {
+      "description": "Domains to exclude from blocking, including all their subdomains.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "blocklist": {
       "additionalProperties": true,
       "properties": {

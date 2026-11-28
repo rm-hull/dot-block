@@ -6,7 +6,18 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
+
+func TestConfig_AllowListYAML(t *testing.T) {
+	var cfg Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+allow_list:
+  - example.com
+`), &cfg))
+	assert.Equal(t, []string{"example.com"}, cfg.AllowList)
+}
 
 func TestStructToMap_Redacted(t *testing.T) {
 	t.Run("redacts non-zero redacted field", func(t *testing.T) {

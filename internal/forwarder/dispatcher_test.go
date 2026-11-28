@@ -127,7 +127,7 @@ func setupDispatcherTest(t *testing.T, upstream string, logger *slog.Logger, ena
 	dnsClient, err := NewRoundRobinClient(metrics, 2*time.Second, 2*time.Second, 2*time.Second, logger, upstream)
 	require.NoError(t, err)
 
-	dispatcher, err := NewDNSDispatcher(cache, metrics, dnsClient, []blocklist.Blocklist{blockList}, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), 1*time.Minute, logger, enableECS, newTestLimiter(t, metrics))
+	dispatcher, err := NewDNSDispatcher(cache, metrics, dnsClient, []blocklist.Blocklist{blockList}, nil, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), 1*time.Minute, logger, enableECS, newTestLimiter(t, metrics))
 	require.NoError(t, err)
 	t.Cleanup(dispatcher.Close)
 
@@ -136,8 +136,9 @@ func setupDispatcherTest(t *testing.T, upstream string, logger *slog.Logger, ena
 
 // setupDispatcherWithBlocklists is like setupDispatcherTest but accepts a
 // caller-supplied slice of blocklists, allowing tests to compose a custom
-// pipeline (e.g. static lists followed by the entropy blocklist).
-func setupDispatcherWithBlocklists(t *testing.T, upstream string, logger *slog.Logger, enableECS bool, lists []blocklist.Blocklist) (*DNSDispatcher, *MockGeoIpLookup, []blocklist.Blocklist, *slog.Logger) {
+// pipeline (e.g. static lists followed by the entropy blocklist), and a
+// caller-supplied allow-list.
+func setupDispatcherWithBlocklists(t *testing.T, upstream string, logger *slog.Logger, enableECS bool, lists []blocklist.Blocklist, allowList []string) (*DNSDispatcher, *MockGeoIpLookup, []blocklist.Blocklist, *slog.Logger) {
 	t.Helper()
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -153,7 +154,7 @@ func setupDispatcherWithBlocklists(t *testing.T, upstream string, logger *slog.L
 	dnsClient, err := NewRoundRobinClient(metrics, 2*time.Second, 2*time.Second, 2*time.Second, logger, upstream)
 	require.NoError(t, err)
 
-	dispatcher, err := NewDNSDispatcher(cache, metrics, dnsClient, lists, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), 1*time.Minute, logger, enableECS, newTestLimiter(t, metrics))
+	dispatcher, err := NewDNSDispatcher(cache, metrics, dnsClient, lists, allowList, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), 1*time.Minute, logger, enableECS, newTestLimiter(t, metrics))
 	require.NoError(t, err)
 	t.Cleanup(dispatcher.Close)
 
@@ -364,7 +365,7 @@ func TestDNSDispatcher_EntropyBlocklist_Blocked(t *testing.T) {
 
 	// Static blocklists are ordered first; the entropy blocklist is appended
 	// last so it is only consulted as a last resort.
-	dispatcher, _, _, _ := setupDispatcherWithBlocklists(t, upstream, nil, false, []blocklist.Blocklist{staticBL, entropyBL})
+	dispatcher, _, _, _ := setupDispatcherWithBlocklists(t, upstream, nil, false, []blocklist.Blocklist{staticBL, entropyBL}, nil)
 
 	req := new(dns.Msg)
 	req.SetQuestion("d1234567890abcdef.cloudfront.net.", dns.TypeA)
@@ -409,7 +410,7 @@ func TestDNSDispatcher_EntropyBlocklist_Allowed(t *testing.T) {
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 
-	dispatcher, _, _, _ := setupDispatcherWithBlocklists(t, upstream, nil, false, []blocklist.Blocklist{staticBL, entropyBL})
+	dispatcher, _, _, _ := setupDispatcherWithBlocklists(t, upstream, nil, false, []blocklist.Blocklist{staticBL, entropyBL}, nil)
 
 	req := new(dns.Msg)
 	req.SetQuestion("api.cloudfront.net.", dns.TypeA)
@@ -423,6 +424,67 @@ func TestDNSDispatcher_EntropyBlocklist_Allowed(t *testing.T) {
 	assert.Equal(t, dns.RcodeSuccess, writer.WrittenMsg.Rcode)
 	// The query was forwarded and answered from upstream.
 	assert.Len(t, writer.WrittenMsg.Answer, 1, "should have an upstream answer")
+}
+
+func TestDNSDispatcher_IsAllowed_DomainsAndSubdomains(t *testing.T) {
+	dispatcher := &DNSDispatcher{allowList: []string{"Example.COM."}}
+	tests := []struct {
+		domain      string
+		wantAllowed bool
+	}{
+		{domain: "example.com.", wantAllowed: true},
+		{domain: "sub.example.com.", wantAllowed: true},
+		{domain: "deep.sub.example.com.", wantAllowed: true},
+		{domain: "notexample.com.", wantAllowed: false},
+		{domain: "other.net.", wantAllowed: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.domain, func(t *testing.T) {
+			assert.Equal(t, tt.wantAllowed, dispatcher.isAllowed(tt.domain))
+		})
+	}
+}
+
+func TestDNSDispatcher_AllowedDomainIsForwardedDespiteBlocklist(t *testing.T) {
+	server, upstream := startLocalDNS(t, func(w dns.ResponseWriter, req *dns.Msg) {
+		response := new(dns.Msg)
+		response.SetReply(req)
+		response.Answer = append(response.Answer, &dns.A{
+			Hdr: dns.RR_Header{
+				Name:   req.Question[0].Name,
+				Rrtype: dns.TypeA,
+				Class:  dns.ClassINET,
+				Ttl:    60,
+			},
+			A: net.ParseIP("192.0.2.1").To4(),
+		})
+		_ = w.WriteMsg(response)
+	})
+	defer func() { _ = server.Shutdown() }()
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	staticBL := blocklist.NewStaticBlockList(
+		&config.BlocklistSource{Name: "test", Enabled: true},
+		0.0001,
+		logger,
+	)
+	staticBL.Load([]string{"sub.example.com"})
+	dispatcher, _, _, _ := setupDispatcherWithBlocklists(
+		t, upstream, logger, false,
+		[]blocklist.Blocklist{staticBL},
+		[]string{"example.com"},
+	)
+
+	req := new(dns.Msg)
+	req.SetQuestion("sub.example.com.", dns.TypeA)
+	writer := new(MockResponseWriter)
+	writer.On("WriteMsg", mock.Anything).Return(nil)
+
+	dispatcher.HandleDNSRequest("test")(writer, req)
+
+	require.NotNil(t, writer.WrittenMsg)
+	assert.Empty(t, writer.WrittenMsg.Ns, "allowed domain should not receive a blocked response")
+	require.Len(t, writer.WrittenMsg.Answer, 1, "allowed domain should be forwarded upstream")
 }
 
 // TestDNSDispatcher_EntropyBlocklist_StaticTakesPrecedence verifies that
@@ -449,7 +511,7 @@ func TestDNSDispatcher_EntropyBlocklist_StaticTakesPrecedence(t *testing.T) {
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 
-	dispatcher, _, _, _ := setupDispatcherWithBlocklists(t, upstream, nil, false, []blocklist.Blocklist{staticBL, entropyBL})
+	dispatcher, _, _, _ := setupDispatcherWithBlocklists(t, upstream, nil, false, []blocklist.Blocklist{staticBL, entropyBL}, nil)
 
 	req := new(dns.Msg)
 	req.SetQuestion(entropyDomain, dns.TypeA)
@@ -643,7 +705,7 @@ func TestDNSDispatcher_NegativeCacheTtlFloor(t *testing.T) {
 	dnsClient, err := NewRoundRobinClient(metrics, 2*time.Second, 2*time.Second, 2*time.Second, logger, "8.8.8.8:53")
 	assert.NoError(t, err)
 
-	dispatcher, err := NewDNSDispatcher(cache, metrics, dnsClient, []blocklist.Blocklist{blockList}, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), -1*time.Second, logger, false, newTestLimiter(t, metrics))
+	dispatcher, err := NewDNSDispatcher(cache, metrics, dnsClient, []blocklist.Blocklist{blockList}, nil, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), -1*time.Second, logger, false, newTestLimiter(t, metrics))
 	assert.Error(t, err)
 	assert.Nil(t, dispatcher)
 	assert.Contains(t, err.Error(), "TTL floor cannot be negative")
@@ -972,7 +1034,7 @@ func TestDNSDispatcher_ECS_Injection(t *testing.T) {
 			metrics, _ := metrics.NewDNSMetrics(cache, mockGeo, metrics.DefaultTopKConfig())
 			dnsClient, _ := NewRoundRobinClient(metrics, 2*time.Second, 2*time.Second, 2*time.Second, logger, upstream)
 
-			dispatcher, _ := NewDNSDispatcher(cache, metrics, dnsClient, []blocklist.Blocklist{blockList}, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), 1*time.Minute, logger, tt.enableECS, newTestLimiter(t, metrics))
+			dispatcher, _ := NewDNSDispatcher(cache, metrics, dnsClient, []blocklist.Blocklist{blockList}, nil, noisefilter.NewNoiseFilter(), sse.NewBroadcaster(logger, metrics.DroppedSSEEvents), 1*time.Minute, logger, tt.enableECS, newTestLimiter(t, metrics))
 			defer dispatcher.Close()
 
 			// Mock ResponseWriter with the specific client IP

@@ -386,6 +386,8 @@ dns:
 # Blocklists are fetched asynchronously on startup, so the DNS server begins
 # listening immediately. Domains are not blocked until the initial fetch
 # completes. Subsequent reloads are also asynchronous (see /api/blocklist/reload).
+allow_list:                           # Optional: domains and all their subdomains to exclude from blocking
+  - "example.com"
 blocklist:
   sources:                           # Array of blocklist sources, each with its own name, URL and cron schedule (title and description are optional)
     - name: "hagezi-pro"             # Human-readable name for the blocklist

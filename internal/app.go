@@ -173,7 +173,7 @@ func (app *App) RunServer(ctx context.Context) error {
 	}
 
 	broadcaster := sse.NewBroadcaster(app.Logger, metrics.DroppedSSEEvents)
-	dispatcher, err := forwarder.NewDNSDispatcher(cache, metrics, dnsClient, blockLists, noiseFilter, broadcaster, app.Config.DNS.Cache.TtlFloor, app.Logger, app.Config.DNS.ECS.Enabled, rateLimiter)
+	dispatcher, err := forwarder.NewDNSDispatcher(cache, metrics, dnsClient, blockLists, app.Config.AllowList, noiseFilter, broadcaster, app.Config.DNS.Cache.TtlFloor, app.Logger, app.Config.DNS.ECS.Enabled, rateLimiter)
 	if err != nil {
 		return errors.Wrap(err, "failed to create dispatcher")
 	}
