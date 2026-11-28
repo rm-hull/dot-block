@@ -13,7 +13,7 @@ import (
 func TestConfig_AllowListYAML(t *testing.T) {
 	var cfg Config
 	require.NoError(t, yaml.Unmarshal([]byte(`
-allow_list:
+allowlist:
   - example.com
 `), &cfg))
 	assert.Equal(t, []string{"example.com"}, cfg.AllowList)

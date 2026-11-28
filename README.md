@@ -386,7 +386,7 @@ dns:
 # Blocklists are fetched asynchronously on startup, so the DNS server begins
 # listening immediately. Domains are not blocked until the initial fetch
 # completes. Subsequent reloads are also asynchronous (see /api/blocklist/reload).
-allow_list:                           # Optional: domains and all their subdomains to exclude from blocking
+allowlist:                           # Optional: domains and all their subdomains to exclude from blocking
   - "example.com"
 blocklist:
   sources:                           # Array of blocklist sources, each with its own name, URL and cron schedule (title and description are optional)
@@ -398,7 +398,7 @@ blocklist:
       cron_schedule: "@every 23h"
     - name: "dot-block"
       title: "dot-block blocklist",
-	  description: "internally curated blocklist, maintained at github.com/rm-hull/dot-block",
+      description: "internally curated blocklist, maintained at github.com/rm-hull/dot-block",
       url: "https://raw.githubusercontent.com/rm-hull/dot-block/refs/heads/main/data/blocklist.txt"
       cron_schedule: "@every 4h"
 

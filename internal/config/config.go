@@ -13,7 +13,7 @@ type Config struct {
 	Server    *ServerConfig    `yaml:"server,omitempty" json:"server,omitempty"`
 	DNS       *DNSConfig       `yaml:"dns,omitempty" json:"dns,omitempty"`
 	Blocklist *BlocklistConfig `yaml:"blocklist,omitempty" json:"blocklist,omitempty"`
-	AllowList []string         `yaml:"allow_list,omitempty" json:"allow_list,omitempty" descr:"Domains to exclude from blocking, including all their subdomains."`
+	AllowList []string         `yaml:"allowlist,omitempty" json:"allowlist,omitempty" descr:"Domains to exclude from blocking, including all their subdomains."`
 	Geoblock  *GeoblockConfig  `yaml:"geoblock,omitempty" json:"geoblock,omitempty"`
 	Telemetry *TelemetryConfig `yaml:"telemetry,omitempty" json:"telemetry,omitempty"`
 }
