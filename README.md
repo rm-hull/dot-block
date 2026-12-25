@@ -104,6 +104,12 @@ services:
 
 In this configuration, `dot-block` handles the TLS termination, ad-blocking, and caching, while `unbound` performs the actual recursive resolution and DNSSEC validation.
 
+
+### Advanced Setup: DoH over HTTP/3 via Traefik
+
+Use Traefik to terminate TLS and serves the existing DoH endpoint over HTTP/3, then forwards the unchanged `/dns-query` path to DoT Block over its internal HTTP listener on port 80. DoT Block itself does not run an HTTP/3 or QUIC listener. See the [Traefik DoH over HTTP/3 deployment guide](docs/traefik-doh3.md) for the UDP 443 and routing configuration.
+
+
 ### Local Development
 
 For local development, you can run the server in "dev mode", which uses plain TCP instead of TLS.
