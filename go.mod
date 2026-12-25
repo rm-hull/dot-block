@@ -29,6 +29,7 @@ require (
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
+	github.com/quic-go/quic-go v0.67.0
 	github.com/rm-hull/godx v0.2.6
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/samber/slog-gin v1.21.1
@@ -101,7 +102,6 @@ require (
 	github.com/prometheus/common v0.74.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
-	github.com/quic-go/quic-go v0.67.0 // indirect
 	github.com/rabbitmq/amqp091-go v1.17.0 // indirect
 	github.com/redis/go-redis/v9 v9.24.1 // indirect
 	github.com/rogpeppe/go-internal v1.16.0 // indirect

@@ -24,6 +24,7 @@ func DefaultConfig() *Config {
 			TrustedProxies: []string{},
 			DnsPort:        0,
 			DotPort:        853,
+			DoqPort:        853,
 			ProxyProtocol: &ProxyProtocolConfig{
 				Enabled:        false,
 				TrustedProxies: []string{},

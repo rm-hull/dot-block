@@ -25,6 +25,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rm-hull/dot-block/internal/blocklist"
 	"github.com/rm-hull/dot-block/internal/config"
+	"github.com/rm-hull/dot-block/internal/doq"
 	"github.com/rm-hull/dot-block/internal/forwarder"
 	"github.com/rm-hull/dot-block/internal/geoblock"
 	"github.com/rm-hull/dot-block/internal/http/handlers"
@@ -147,6 +148,19 @@ func (app *App) RunServer(ctx context.Context) error {
 			return errors.Wrap(err, "failed to manage certificates")
 		}
 	}
+	doqTLSConfig := &tls.Config{MinVersion: tls.VersionTLS13}
+	if magic != nil {
+		doqTLSConfig.GetCertificate = magic.GetCertificate
+	} else if app.Config.Server.DevMode {
+		certificate, err := doq.NewDevelopmentCertificate()
+		if err != nil {
+			return errors.Wrap(err, "failed to create development DoQ certificate")
+		}
+		doqTLSConfig.Certificates = []tls.Certificate{certificate}
+		app.Logger.Info("Using an ephemeral self-signed certificate for development DoQ")
+	} else {
+		return errors.New("DoQ requires Let's Encrypt to be enabled for TLS certificates")
+	}
 	cache := forwarder.NewDNSCache(app.Config.DNS.Cache.MaxSize, app.Logger)
 
 	metrics, err := metrics.NewDNSMetrics(cache, geoIpLookup, metrics.TopKConfig{
@@ -158,8 +172,8 @@ func (app *App) RunServer(ctx context.Context) error {
 		return errors.Wrap(err, "failed to initialize metrics")
 	}
 
-	// Rate limiter — shared across all four listeners (UDP, TCP, DoT, DoH).
-	// DoH is gated by the Gin middleware; UDP/TCP/DoT by the dispatcher.
+	// Rate limiter — shared across all five listeners (UDP, TCP, DoT, DoQ, DoH).
+	// DoH is gated by the Gin middleware; UDP/TCP/DoT/DoQ by the dispatcher.
 	// Metrics are wired in via WithMetrics so Prometheus counters are populated.
 	rateLimiter, err := limiter.New(app.Config.Server.RateLimit, metrics)
 	if err != nil {
@@ -288,6 +302,19 @@ func (app *App) RunServer(ctx context.Context) error {
 		}
 		app.monitorShutdown(groupCtx, "DoT server", srv.Shutdown)
 		return srv.ActivateAndServe()
+	})
+	group.Go(func() error {
+		app.Logger.Info("Starting DNS-over-QUIC server", "port", app.Config.Server.DoqPort)
+		doqServer, err := doq.NewServer(
+			fmt.Sprintf(":%d", app.Config.Server.DoqPort),
+			doqTLSConfig,
+			dns.HandlerFunc(dispatcher.HandleDNSRequest(forwarder.SourceDoQ)),
+		)
+		if err != nil {
+			return errors.Wrap(err, "failed to create DoQ server")
+		}
+		app.monitorShutdown(groupCtx, "DoQ server", doqServer.Close)
+		return doqServer.Serve(groupCtx)
 	})
 	return group.Wait()
 }

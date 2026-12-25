@@ -14,6 +14,7 @@ USER nonroot:nonroot
 
 EXPOSE 80/tcp
 EXPOSE 853/tcp
+EXPOSE 853/udp
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD ["./dot-block", "healthcheck"]

@@ -5,6 +5,7 @@ DoT Block is a high-performance, caching, and filtering DNS-over-TLS (DoT) serve
 ## Features
 
 - **DNS-over-TLS:** Encrypts your DNS queries to keep them private.
+- **DNS-over-QUIC (DoQ):** Always-on RFC 9250 listener on a configurable UDP port.
 - **DNS-over-HTTPS (DoH) endpoint:** An HTTP DoH handler is available at `/dns-query` that accepts GET requests with a `?dns=<base64url>` query parameter or POST requests with the raw DNS wire format in the request body (RFC 8484). Supports `Accept: application/dns-message` and `Accept: application/dns-json` for a simplified JSON API using `name`/`type` query parameters.
 - **Regular DNS:** Supports standard UDP and TCP DNS queries (optional, disabled by default).
 - **Ad & Tracker Blocking:** Blocks a wide range of unwanted domains using customizable blocklists, including a dynamic custom blocklist that can be managed via the admin API or web UI.
@@ -39,6 +40,8 @@ The easiest way to get started with DoT Block is to use Docker and Docker Compos
     ```
 
 The server will be accessible at `dot.your-domain.com`.
+
+To make DNS-over-QUIC reachable from outside the container, publish UDP port `853` (for example, add `"853:853/udp"` under the service's `ports` in Docker Compose, or use `-p 853:853/udp` with `docker run`). The release image also exposes this port for `docker run -P`.
 
 #### Production Tuning
 
@@ -107,7 +110,7 @@ In this configuration, `dot-block` handles the TLS termination, ad-blocking, and
 
 ### Advanced Setup: DoH over HTTP/3 via Traefik
 
-Use Traefik to terminate TLS and serves the existing DoH endpoint over HTTP/3, then forwards the unchanged `/dns-query` path to DoT Block over its internal HTTP listener on port 80. DoT Block itself does not run an HTTP/3 or QUIC listener. See the [Traefik DoH over HTTP/3 deployment guide](docs/traefik-doh3.md) for the UDP 443 and routing configuration.
+Use Traefik to terminate TLS and serves the existing DoH endpoint over HTTP/3, then forwards the unchanged `/dns-query` path to DoT Block over its internal HTTP listener on port 80. DoT Block does not run an HTTP/3 listener; its separate DNS-over-QUIC listener serves DoQ directly. See the [Traefik DoH over HTTP/3 deployment guide](docs/traefik-doh3.md) for the UDP 443 and routing configuration.
 
 
 ### Local Development
@@ -176,9 +179,12 @@ dig @dot.your-domain.com -p 853 +tls example.com
 
 # DNS-over-HTTPS
 dig @dot.your-domain.com -p 443 +https example.com A
+
+# DNS-over-QUIC
+dig @dot.your-domain.com -p 853 +quic example.com A
 ```
 
-Note that the bundled `dig` binary in MacOS doesn't support the `+tls` options, so use an alternative like [kdig](https://www.knot-dns.cz/docs/2.6/html/man_kdig.html) instead.
+Note that the bundled `dig` binary in MacOS doesn't support the `+tls` or `+quic` options, so use an alternative like [kdig](https://www.knot-dns.cz/docs/2.6/html/man_kdig.html) instead.
 
 **DoH via curl (JSON API):**
 
@@ -237,7 +243,7 @@ The admin APIs are hosted on the same domain as the public endpoints. Requests m
 - `GET /api/whoami`: Returns information about the currently authenticated user.
 - `GET /api/version-info`: Returns the application version (`app_version`), Go runtime version (`go_version`), and server uptime in seconds (`uptime`).
 - `GET /api/banned-ips`: Returns a JSON list of currently rate-limited IPs, including the IP, ban expiry time (RFC 3339), and remaining ban duration in seconds.
-- `GET /api/events`: Streams live DNS requests via Server-Sent Events (SSE). Each event is a JSON object containing the queried domain, client IP, source (UDP/TCP/DoT/DoH), whether it was blocked, and GeoIP data (ASN and Country ISO code).
+- `GET /api/events`: Streams live DNS requests via Server-Sent Events (SSE). Each event is a JSON object containing the queried domain, client IP, source (UDP/TCP/DoT/DoH/DoQ), whether it was blocked, and GeoIP data (ASN and Country ISO code).
 
     Optional query parameters can be used to filter the streamed events:
     - `blocked=true|false` — when present, only events whose `blocked` field matches the boolean value will be sent.
@@ -337,12 +343,13 @@ A complete example configuration file. Environment variables can be substituted 
 $schema: https://raw.githubusercontent.com/rm-hull/dot-block/main/config.schema.json
 
 server:
-  dev_mode: false                    # Run in dev mode (no TLS, plain TCP)
+  dev_mode: false                    # Normal TLS mode; requires configured TLS certificates
   log_level: INFO                    # Log level: DEBUG, INFO, WARN, ERROR
   data_dir: ./data                   # Directory for persistent data
   http_port: 80                      # HTTP server port
   dns_port: 0                        # Regular DNS port (0 = disabled)
   dot_port: 853                      # DNS-over-TLS port
+  doq_port: 853                      # DNS-over-QUIC UDP port (always enabled)
   proxy_protocol:                    # PROXY protocol configuration
     enabled: false                   # Require PROXY protocol header for DoT
     trusted_proxies: []              # Trusted proxy IP addresses or CIDR ranges
@@ -435,13 +442,15 @@ telemetry:                           # Observability settings
 
 All fields are optional — any omitted values fall back to defaults. The `$schema` directive enables IDE validation and autocomplete in editors like VS Code (with the YAML extension).
 
+DNS-over-QUIC is always enabled on `server.doq_port` (default `853`). In normal mode it uses the certificate managed by Let's Encrypt; dev mode uses an ephemeral self-signed certificate.
+
 ### Environment Variable Overrides
 
 All configuration values can be overridden via environment variables:
 
 | Variable                      | Description                                                                                               | Default  |
 | :---------------------------- | :-------------------------------------------------------------------------------------------------------- | :------- |
-| `DEV_MODE`                    | Set to `true` to enable development mode (disables TLS).                                                  | `false`  |
+| `DEV_MODE`                    | Set to `true` for plaintext DoT and an ephemeral development TLS certificate for DoQ.                      | `false`  |
 | `LOG_LEVEL`                   | The log level (DEBUG, INFO, WARN, ERROR).                                                                 | `INFO`   |
 | `DATA_DIR`                    | Directory for storing persistent data.                                                                    | `./data` |
 | `HTTP_PORT`                   | The port to run HTTP server on.                                                                           | `80`     |

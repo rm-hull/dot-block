@@ -35,6 +35,7 @@ type ServerConfig struct {
 	TrustedProxies []string             `yaml:"trusted_proxies,omitempty" json:"trusted_proxies,omitempty" descr:"Comma-separated list of trusted proxy IP addresses or CIDR ranges (for HTTP requests)."`
 	DnsPort        int                  `yaml:"dns_port,omitempty" json:"dns_port,omitempty" descr:"The port to run regular DNS (UDP/TCP) server on."`
 	DotPort        int                  `yaml:"dot_port,omitempty" json:"dot_port,omitempty" descr:"The port to run DNS-over-TLS server on."`
+	DoqPort        int                  `yaml:"doq_port,omitempty" json:"doq_port,omitempty" descr:"The UDP port to run the DNS-over-QUIC server on."`
 	ProxyProtocol  *ProxyProtocolConfig `yaml:"proxy_protocol,omitempty" json:"proxy_protocol,omitempty"`
 	LetsEncrypt    *LetsEncryptConfig   `yaml:"lets_encrypt,omitempty" json:"lets_encrypt,omitempty"`
 	ApiKeys        map[string]string    `yaml:"api_keys,omitempty" json:"api_keys,omitempty" log:"redacted" descr:"Map of API keys to user descriptions for admin API access."`

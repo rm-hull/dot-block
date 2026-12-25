@@ -28,10 +28,19 @@ func getFreePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
+func getFreeUDPPort(t *testing.T) int {
+	t.Helper()
+	l, err := net.ListenPacket("udp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = l.Close() }()
+	return l.LocalAddr().(*net.UDPAddr).Port
+}
+
 func TestIntegration_DNSFunctionality(t *testing.T) {
-	// Pick 3 free ports for the test
+	// Pick free ports for the test
 	dnsPort := getFreePort(t)
 	dotPort := getFreePort(t)
+	doqPort := getFreeUDPPort(t)
 	httpPort := getFreePort(t)
 
 	// App configuration for integration test
@@ -39,6 +48,7 @@ func TestIntegration_DNSFunctionality(t *testing.T) {
 	cfg.Server.DevMode = true
 	cfg.Server.DnsPort = dnsPort
 	cfg.Server.DotPort = dotPort
+	cfg.Server.DoqPort = doqPort
 	cfg.Server.HttpPort = httpPort
 	cfg.Server.LetsEncrypt.AllowedHosts = []string{"127.0.0.1"}
 	cfg.Server.DataDir = "../data"

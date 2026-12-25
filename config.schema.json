@@ -353,6 +353,10 @@
               "description": "The port to run regular DNS (UDP/TCP) server on.",
               "type": "integer"
             },
+            "doq_port": {
+              "description": "The UDP port to run the DNS-over-QUIC server on.",
+              "type": "integer"
+            },
             "dot_port": {
               "description": "The port to run DNS-over-TLS server on.",
               "type": "integer"
@@ -820,6 +824,10 @@
           "description": "The port to run regular DNS (UDP/TCP) server on.",
           "type": "integer"
         },
+        "doq_port": {
+          "description": "The UDP port to run the DNS-over-QUIC server on.",
+          "type": "integer"
+        },
         "dot_port": {
           "description": "The port to run DNS-over-TLS server on.",
           "type": "integer"
@@ -1257,6 +1265,10 @@
         },
         "dns_port": {
           "description": "The port to run regular DNS (UDP/TCP) server on.",
+          "type": "integer"
+        },
+        "doq_port": {
+          "description": "The UDP port to run the DNS-over-QUIC server on.",
           "type": "integer"
         },
         "dot_port": {

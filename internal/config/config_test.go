@@ -19,6 +19,21 @@ allowlist:
 	assert.Equal(t, []string{"example.com"}, cfg.AllowList)
 }
 
+func TestConfig_DoQPortYAML(t *testing.T) {
+	var cfg Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+server:
+  doq_port: 8853
+`), &cfg))
+
+	assert.Equal(t, 8853, cfg.Server.DoqPort)
+}
+
+func TestDefaultConfig_DoQUsesStandardPort(t *testing.T) {
+	cfg := DefaultConfig()
+	assert.Equal(t, 853, cfg.Server.DoqPort)
+}
+
 func TestStructToMap_Redacted(t *testing.T) {
 	t.Run("redacts non-zero redacted field", func(t *testing.T) {
 		cfg := &Config{

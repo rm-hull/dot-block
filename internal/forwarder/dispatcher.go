@@ -33,6 +33,7 @@ const (
 	SourceUDP DNSSource = "UDP"
 	SourceTCP DNSSource = "TCP"
 	SourceDoT DNSSource = "DoT"
+	SourceDoQ DNSSource = "DoQ"
 	SourceDoH DNSSource = "DoH"
 )
 
@@ -151,7 +152,7 @@ func (d *DNSDispatcher) HandleDNSRequest(source DNSSource) DispatcherFunc {
 			if ok, reason := d.limiter.Allow(ipAddr); !ok {
 				d.logger.Debug("client rate limited", "ip", ipAddr, "source", source, "reason", reason)
 				if source != SourceUDP {
-					// TCP/DoT: send REFUSED so the client knows to back off.
+					// TCP/DoT/DoQ: send REFUSED so the client knows to back off.
 					// (A banned source address is provably reachable for TCP.)
 					refused := d.newReply(req)
 					refused.Rcode = dns.RcodeRefused
