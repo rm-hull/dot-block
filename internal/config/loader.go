@@ -173,8 +173,8 @@ func DefaultConfig() *Config {
 					Name:         "doh-dibdot",
 					Title:        "Dirk Brenken's DoH Blocklist",
 					Description:  "This repo contains the domain names and the IPv4/IPv6 addresses of public DoH server. The main domain list doh-domains_overall.txt is manually updated on a regular basis (usually once a month). All other output files in this repo are derived from that file and generated automatically with the help of the script doh-lookup.sh",
-					URL:          "https://raw.githubusercontent.com/dibdot/DoH-IP-blocklists/refs/heads/master/doh-domains.txt",
-					CronSchedule: "@every 3h",
+					URL:          "https://raw.githubusercontent.com/dibdot/DoH-IP-blocklists/refs/heads/master/doh-domains_overall.txt",
+					CronSchedule: "@every 97h",
 					Enabled:      true,
 				},
 				{
